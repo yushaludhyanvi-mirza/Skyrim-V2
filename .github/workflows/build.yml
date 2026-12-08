@@ -1,0 +1,57 @@
+name: Build Skyrim APK (mouse + keyboard)
+on: workflow_dispatch
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get source and apply patch
+        run: |
+          git clone --depth 1 https://github.com/ttom795/Skyrim_Android src
+          cd src && python3 ../apply_mnk.py
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install tools
+        run: |
+          pip install capstone==5.0.9 pefile==2024.8.26
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" "cmake;3.22.1" "ndk;29.0.14206865" > /dev/null
+
+      - name: Restore generated code
+        id: gen
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            src/gen
+            src/analysis
+          key: gen-${{ hashFiles('GAME/*', 'src/tools/*.py') }}
+
+      - name: Generate code (takes hours the first time)
+        if: steps.gen.outputs.cache-hit != 'true'
+        run: cd src && bash tools/regen_gen.sh "$GITHUB_WORKSPACE/GAME"
+
+      - name: Save generated code
+        if: steps.gen.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            src/gen
+            src/analysis
+          key: ${{ steps.gen.outputs.cache-primary-key }}
+
+      - name: Build APK
+        run: cd src/android && bash gradlew assembleDebug -PndkVersion=29.0.14206865
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: skyrim-mnk-apk
+          path: src/android/app/build/outputs/apk/debug/app-debug.apk
