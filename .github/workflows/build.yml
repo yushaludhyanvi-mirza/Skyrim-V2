@@ -11,6 +11,7 @@ jobs:
       - name: Get source and apply patch
         run: |
           mv GAME/D3DX9_42.dll GAME/d3dx9_42.dll
+          sha1sum GAME/TESV.exe GAME/TESV_unpacked.exe
           sha1sum GAME/TESV_unpacked.exe | grep ^fed96638
           git clone --depth 1 https://github.com/ttom795/Skyrim_Android src
           cd src && python3 ../apply_mnk.py
