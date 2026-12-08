@@ -2,16 +2,43 @@ name: Build Skyrim APK (mouse + keyboard)
 on: workflow_dispatch
 
 jobs:
+  unpack:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack TESV.exe with Steamless
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v3.1.0.5 --repo atom0s/Steamless --pattern "*.zip" --dir sl
+          Expand-Archive (Get-ChildItem sl/*.zip)[0] -DestinationPath sl/app
+          $cli = (Get-ChildItem sl/app -Recurse -Filter Steamless.CLI.exe)[0].FullName
+          & $cli "$PWD\GAME\TESV.exe"
+          if (-not (Test-Path GAME/TESV.exe.unpacked.exe)) { throw "Steamless made no output" }
+          exit 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unpacked
+          path: GAME/TESV.exe.unpacked.exe
+          retention-days: 1
+
   build:
+    needs: unpack
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: unpacked
+          path: GAME
+
       - name: Get source and apply patch
         run: |
+          mv GAME/TESV.exe.unpacked.exe GAME/TESV_unpacked.exe
           mv GAME/D3DX9_42.dll GAME/d3dx9_42.dll
-          sha1sum GAME/TESV.exe GAME/TESV_unpacked.exe
+          sha1sum GAME/TESV_unpacked.exe
           sha1sum GAME/TESV_unpacked.exe | grep ^fed96638
           git clone --depth 1 https://github.com/ttom795/Skyrim_Android src
           cd src && python3 ../apply_mnk.py
